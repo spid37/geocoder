@@ -61,4 +61,21 @@ func TestSuggestSuburbsAndRegions(t *testing.T) {
 	if regions[0].RegionSlug != "yarra-vic" {
 		t.Fatalf("region slug: %q", regions[0].RegionSlug)
 	}
+
+	suburbs, err = svc.SuggestSuburbs(ctx, "3121", "VIC", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(suburbs) < 2 {
+		t.Fatalf("postcode 3121 VIC: %+v", suburbs)
+	}
+	foundRichmond := false
+	for _, s := range suburbs {
+		if s.SuburbSlug == "richmond-vic-3121" {
+			foundRichmond = true
+		}
+	}
+	if !foundRichmond {
+		t.Fatalf("expected richmond-vic-3121 in %+v", suburbs)
+	}
 }

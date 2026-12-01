@@ -121,6 +121,19 @@ func TestSuggestSuburbs(t *testing.T) {
 	if body.Suggestions[0]["suburb"] != "Richmond" {
 		t.Fatalf("suburb: %v", body.Suggestions[0]["suburb"])
 	}
+
+	req = httptest.NewRequest(http.MethodGet, "/v1/suggest/suburbs?q=3121&state=VIC", nil)
+	rec = httptest.NewRecorder()
+	h.SuggestSuburbs(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("postcode status %d: %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Suggestions) != 1 {
+		t.Fatalf("postcode suggestions: %+v", body.Suggestions)
+	}
 }
 
 func TestListSuburbs_whitespaceRegionSlug(t *testing.T) {

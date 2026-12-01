@@ -424,13 +424,18 @@ func isPostcodeToken(s string) bool {
 }
 
 func (s *Service) SuggestSuburbs(ctx context.Context, query, state string, limit int) ([]SuburbSuggestion, error) {
-	query = normalize.Locality(query)
+	raw := strings.TrimSpace(query)
 	state = normalize.State(state)
-	if len(query) < minSuggestQueryLen {
+	if len(raw) < minSuggestQueryLen {
 		return nil, fmt.Errorf("query must be at least %d characters", minSuggestQueryLen)
 	}
 	limit = clampLimit(limit)
 
+	if isPostcodeToken(raw) {
+		return s.suggestSuburbsByPostcode(ctx, raw, state, limit)
+	}
+
+	query = normalize.Locality(raw)
 	prefix := query + "%"
 	word := "% " + query + "%"
 
@@ -456,6 +461,44 @@ func (s *Service) SuggestSuburbs(ctx context.Context, query, state string, limit
 			return nil, err
 		}
 		out = append(out, formatSuburbSuggestion(locality, st, postcode, sa3Name.String))
+	}
+	return out, rows.Err()
+}
+
+func (s *Service) suggestSuburbsByPostcode(ctx context.Context, postcode, state string, limit int) ([]SuburbSuggestion, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT locality_name, state, postcode, sa3_name
+		FROM locality_centroids
+		WHERE postcode = ?
+		  AND (? = '' OR state = ?)
+		ORDER BY address_count DESC, locality_name_norm, postcode`,
+		postcode, state, state,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	seen := map[string]struct{}{}
+	out := make([]SuburbSuggestion, 0, limit)
+	for rows.Next() {
+		if len(out) >= limit {
+			break
+		}
+		var locality, st, pc string
+		var sa3Name sql.NullString
+		if err := rows.Scan(&locality, &st, &pc, &sa3Name); err != nil {
+			return nil, err
+		}
+		sug := formatSuburbSuggestion(locality, st, pc, sa3Name.String)
+		if sug.SuburbSlug == "" {
+			continue
+		}
+		if _, ok := seen[sug.SuburbSlug]; ok {
+			continue
+		}
+		seen[sug.SuburbSlug] = struct{}{}
+		out = append(out, sug)
 	}
 	return out, rows.Err()
 }
